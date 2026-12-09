@@ -63,7 +63,8 @@ PUBLIC = {
     "probe_radius": ["probe"],
     "models": [],
     "load_model": ["source"],
-    "train": ["results", "target", "log", "name", "label", "unit", "seed", "method_key"],
+    "train": ["results", "target", "log", "name", "label", "unit", "seed", "method_key",
+              "tune", "classify", "cross_validate"],  # the last three: version 1.2.0
     "mofxdb_labels": ["folder", "adsorbate", "pressure", "temperature", "out"],
 }
 

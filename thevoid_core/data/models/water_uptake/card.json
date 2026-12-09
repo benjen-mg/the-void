@@ -1,0 +1,196 @@
+{
+ "caveat": "Trained on CoRE MOF 2024's Gibbs-ensemble isotherms (UFF4MOF/TIP4P): simulations, not measurements. 1 kPa is 22% of the model water's saturation pressure; CoRE has no value there for about half its entries.",
+ "training_data": {
+  "database": "CoRE MOF 2024 (computation-ready subset)",
+  "citation": "G. Zhao, L. Brabson, S. Chheda, J. Huang, H. Kim, K. Liu et al., CoRE MOF DB: a curated experimental metal-organic framework database with machine-learned properties for integrated material-process screening, Matter 8, 102140 (2025)",
+  "doi": "10.1016/j.matt.2025.102140",
+  "licence": "CC-BY-4.0",
+  "index_sha256": "5273f40521a3bb27576b9c303b545a386151f0523e4b70c5f01df629f1778a94",
+  "linker_table": "coremof2024_linkers.json.gz",
+  "labels": {
+   "citation": "G. Zhao et al., Matter 8, 102140 (2025)",
+   "file": "coremof2024_water_uptake.json.gz",
+   "licence": "CC-BY-4.0",
+   "sha256": "5273f40521a3bb27576b9c303b545a386151f0523e4b70c5f01df629f1778a94",
+   "what": "water uptake at 298 K and 1000 Pa, mmol/g, from each entry's GEMC isotherm (UFF4MOF / TIP4P)"
+  }
+ },
+ "convention": "descriptors computed as CoRE MOF 2024: Zeo++'s CCDC radii, 1.655 \u00c5 probe (the Void: radii='ccdc')",
+ "kind": "regression",
+ "interval": "normalised",
+ "trained": "2026-11-16T15:36:13+13:00",
+ "rows": {
+  "train": 6187,
+  "calibration": 883,
+  "test": 1753,
+  "groups": 5950
+ },
+ "recipe": {
+  "ensemble_size": 5,
+  "subsample": 0.8,
+  "hyperparameters": {
+   "l2_regularization": 10.0,
+   "learning_rate": 0.1,
+   "max_features": 1.0,
+   "max_iter": 200,
+   "max_leaf_nodes": 63,
+   "min_samples_leaf": 5
+  },
+  "validation": "split",
+  "split": "70/10/20 by group",
+  "seed": 0,
+  "tuned": true,
+  "settings_compared": 25,
+  "interval": "90% split conformal, normalised by the ensemble spread",
+  "probability": null,
+  "domain": "mean distance to 5 nearest training rows (standardised) above their 95th percentile",
+  "explanation": "exact Shapley values of descriptor groups against 32 training rows",
+  "default_settings_loss": 0.47745691596812606,
+  "best_settings_loss": 0.4620701096954094,
+  "tuning_loss": "mean absolute error",
+  "tuning_comparison": {
+   "metric": "MAE",
+   "default_settings": 0.44689165275171844,
+   "tuned_settings": 0.43175752421771063,
+   "kept": "tuned",
+   "note": "held-out rows; with validation 'cv' the tuned number is nested (settings chosen without the held-out fold)"
+  }
+ },
+ "test_metrics": {
+  "n": 1753,
+  "mae": 0.43175752421771063,
+  "rmse": 0.597260467307727,
+  "r2": 0.6171380785338433,
+  "spearman": 0.7588161476680947,
+  "interval_coverage": 0.9389617798060468,
+  "baseline_mae": 0.8010634026941176,
+  "inside_domain_fraction": 0.9418140330861381,
+  "mae_inside_domain": 0.4236159653381467,
+  "mae_outside_domain": 0.5635390311800635
+ },
+ "features_without_values": [],
+ "metrics_scale": "log10 of the target",
+ "most_important_features": [
+  [
+   "has_oms",
+   0.096511
+  ],
+  [
+   "lcd_A",
+   0.089498
+  ],
+  [
+   "linker_O_fraction",
+   0.073883
+  ],
+  [
+   "metal_Z_max",
+   0.069147
+  ],
+  [
+   "pld_A",
+   0.054362
+  ],
+  [
+   "density_g_cm3",
+   0.049299
+  ],
+  [
+   "mean_atomic_mass",
+   0.037794
+  ],
+  [
+   "linker_N_fraction",
+   0.036535
+  ]
+ ],
+ "training_seconds": 75.7,
+ "name": "water_uptake",
+ "label": "Water uptake (298 K, 1 kPa)",
+ "unit": "mmol/g",
+ "target": "water_uptake_1kPa_mmol_g",
+ "transform": "log10",
+ "descriptor_set": "coremof-v2",
+ "features": [
+  "lcd_A",
+  "pld_A",
+  "asa_m2_g",
+  "nasa_m2_g",
+  "density_g_cm3",
+  "mean_atomic_mass",
+  "dimension",
+  "catenation",
+  "has_oms",
+  "n_metal_species",
+  "metal_Z_max",
+  "metal_Z_min",
+  "metal_electronegativity_mean",
+  "metal_row_max",
+  "metal_group_max",
+  "has_lanthanide",
+  "has_alkali_or_alkaline_earth",
+  "linker_N_fraction",
+  "linker_O_fraction",
+  "linker_F_fraction",
+  "linker_Cl_fraction",
+  "linker_Br_fraction",
+  "linker_S_fraction",
+  "linker_P_fraction",
+  "linker_types",
+  "linker_heavy_atoms_max",
+  "net_pcu",
+  "net_dia",
+  "net_sql",
+  "net_pts",
+  "net_hcb",
+  "net_rtl",
+  "net_bpq",
+  "net_srs",
+  "net_flu",
+  "net_kgd",
+  "net_nbo",
+  "net_ths",
+  "net_tbo",
+  "net_sod",
+  "net_bcu",
+  "net_other",
+  "net_unstable",
+  "linker_rings_mean",
+  "linker_five_rings_mean",
+  "linker_carboxylates_mean",
+  "linker_ring_N_mean",
+  "linker_ring_NN_bonds_mean",
+  "linker_terminal_N_mean",
+  "linker_terminal_O_mean",
+  "linker_halogens_mean",
+  "linker_oxo_S_P_mean",
+  "linker_donor_groups_mean",
+  "linker_diameter_mean",
+  "linker_rings_max",
+  "linker_carboxylates_max",
+  "linker_donor_groups_max",
+  "linker_diameter_max",
+  "linker_ring_atom_fraction"
+ ],
+ "nets": [
+  "pcu",
+  "dia",
+  "sql",
+  "pts",
+  "hcb",
+  "rtl",
+  "bpq",
+  "srs",
+  "flu",
+  "kgd",
+  "nbo",
+  "ths",
+  "tbo",
+  "sod",
+  "bcu"
+ ],
+ "k": 4.960893670105944,
+ "s0": 0.10823935401985085,
+ "domain_threshold": 5.656988838302525,
+ "sklearn_version": "1.9.1"
+}

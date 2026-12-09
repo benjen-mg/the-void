@@ -90,7 +90,7 @@ def build_parser() -> argparse.ArgumentParser:
                            "recomputed with CoRE's radii and probe)")
     reference.add_argument("--predict", nargs="?", const="all", default=None, metavar="MODELS",
                            help="apply property models (round 61): 'all' bundled ones "
-                           "(water_kh, thermal_stability, solvent_stability, "
+                           "(water_kh, water_uptake, thermal_stability, solvent_stability, "
                            "water_stability), a comma-separated list, or folders "
                            "the-void-train wrote; adds pred_ columns (needs scikit-learn)")
     reference.add_argument("--reference-csv", default=None,

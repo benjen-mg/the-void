@@ -8,6 +8,46 @@ Version numbers: the third number changes for a fix, the second when
 something new is added, the first if results or the Python API change
 in a way that could break existing work.
 
+## 1.2.0 (10 December 2026)
+
+**The property models, rebuilt.** Analysis > Predict Properties,
+`the-void-analyze --predict` and `fw.predict()`.
+
+- **Stability models trained on measurements.** The thermal, solvent-removal
+  and water stability models are now trained on measured values from the
+  literature (the Kulik group's MOFSimplify data), not on another model's
+  predictions. On structures neither had seen, the thermal model's error
+  against measurement fell from 53 °C to 44 °C, and the solvent model's
+  ROC AUC rose from 0.72 to 0.79. The water model has only 234 structures
+  behind it and is the weakest (ROC AUC 0.73); no fair comparison with the
+  old one is possible, and the README says why.
+- **Yes or no, with a probability.** Solvent and water stability now answer
+  "stable (82%)" and the like; the probability is calibrated on held-out
+  structures. In the summary CSV, `pred_<model>` is that probability,
+  `pred_<model>_outcome` the answer, and the `_low`/`_high` columns are
+  empty for these two models.
+- **New model: water uptake** at 298 K and 1 kPa, from CoRE MOF 2024's
+  simulated isotherms.
+- **What moved each prediction.** Every prediction lists how much each
+  group of descriptors (pore size, metal, linker binding groups, the
+  net, ...) pushed it up or down. In the Predict window, select a row to
+  see all of them; in Python, `prediction.explain()`.
+- **Better descriptors.** The models now see what the linkers are built
+  from (rings, carboxylates, azole nitrogens, functional groups, length).
+  The water Henry coefficient model improved from R² 0.73 to 0.76.
+- **Tuned settings**, kept only where they did better on held-out
+  structures (three models of five).
+- `the-void-train fit` gained `--tune N`, `--cross-validate` and
+  `--classify`; `thevoid.train` the same options.
+
+Things that changed and may affect existing scripts: predictions from
+1.1 and 1.2 differ; the bundled models' descriptor set is now called
+`coremof-v2` (the key under `predictions.descriptors`); and the
+solvent and water stability models no longer give an interval.
+
+There is still no CO2, CH4 or H2 uptake model: no open database of those
+simulations could be reached when this version was built.
+
 ## 1.1.1 (19 November 2026)
 
 **New licence: PolyForm Noncommercial 1.0.0**, replacing CC BY-NC-ND 4.0,

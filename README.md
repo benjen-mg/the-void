@@ -9,7 +9,7 @@ geometric analyses that matter for MOFs and other framework materials:
 pore size, accessible surface area, guest accessibility, open metal
 sites, coordination environments, and simulated powder XRD.
 
-**Version 1.1.1**. The analyses below have been checked against
+**Version 1.2.0**. The analyses below have been checked against
 analytic cases and against real deposited structures (openly licensed
 CoRE MOF 2024 structures, bundled as test fixtures; CALF-20, CCDC
 2084733; and MUF-16(Mn), CCDC 1948905, driven through every analysis
@@ -41,7 +41,7 @@ the command-line tools (`the-void-analyze` and the others below) and the
 `thevoid` Python API:
 
 ```bash
-pip install "the-void @ git+https://github.com/benjen-mg/the-void@v1.1.1"
+pip install "the-void @ git+https://github.com/benjen-mg/the-void@v1.2.0"
 the-void
 ```
 
@@ -65,7 +65,7 @@ pip install -r requirements-dev.txt
 pytest
 ```
 
-1437 tests, no GPU needed. On a headless machine set
+1475 tests, no GPU needed. On a headless machine set
 `QT_QPA_PLATFORM=offscreen` first; Qt will otherwise fail to find a
 display. Some tests need outside files and are skipped without them:
 
@@ -206,33 +206,77 @@ the database's values in reference.csv and its citation and licence in
 README.txt.
 
 **Predicted properties** — Analysis > Predict Properties... estimates
-four properties with models trained on CoRE MOF 2024: the water Henry
-coefficient at 298 K, the thermal decomposition temperature, and the
-probabilities of staying intact on solvent removal and in water. Each
-model is an ensemble of five gradient-boosted tree models on 44
-descriptors: pore geometry and surface area (computed as CoRE computes
-them), density, the metals, the linkers' heteroatom make-up, the net,
-open metal sites. Every value comes with a 90% interval, which on
-held-out structures held 90% of the true values, and a flag for
-structures unlike the training set. On held-out CoRE structures,
-split by framework:
+five properties: the thermal decomposition temperature, whether the
+framework survives solvent removal, whether it is stable in water, the
+water Henry coefficient at 298 K, and the water uptake at 298 K and
+1 kPa. Each model is an ensemble of five gradient-boosted tree models
+on 59 descriptors: pore geometry and surface area (computed as CoRE
+MOF 2024 computes them), density, the metals, open metal sites, the
+net, and the linkers: their heteroatoms and what their graphs are built
+from (rings, carboxylates, azole nitrogens, functional groups,
+length). The linker descriptors are read the same way from a structure
+you open as from the training data; on 200 CoRE structures drawn at
+random they were identical for 189.
 
-| Model | Test MAE | Always-the-mean MAE | R² | Spearman |
+The three stability models are trained on **measurements**: the
+decomposition temperatures and stability outcomes the Kulik group mined
+from the literature (the MOFSimplify data, MIT licence), for the
+structures of it that CoRE MOF 2024 has. Until version 1.2.0 they were
+trained on the stabilities CoRE lists, which are another model's
+predictions. The two water models are trained on CoRE MOF 2024's
+simulations (UFF4MOF / TIP4P).
+
+Every value comes with a 90% interval, which held 90% of held-out
+structures. The two yes/no models give their answer with a probability
+instead ("stable (82%)"), recalibrated so that 80% is right about 8
+times in 10. Every prediction has a flag for structures unlike the
+training set, and says **what moved it most**: how far each group of
+descriptors (pore size, metal, linker binding groups, ...) pushes it
+from the model's average. Those contributions are exact Shapley values
+and add up to the prediction.
+
+On structures the models did not see (split by framework; the measured
+sets are small, so every structure is held out once, five folds):
+
+| Model | Trained on | Held out | Score | Always the average |
 |---|---|---|---|---|
-| Water Henry coefficient (log10 mmol/g/Pa) | 1.09 | 2.17 | 0.73 | 0.73 |
-| Thermal decomposition (°C) | 30.1 | 50.0 | 0.60 | 0.72 |
-| Stable on solvent removal (probability) | 0.144 | 0.224 | 0.48 | 0.67 |
-| Stable in water (probability) | 0.088 | 0.170 | 0.68 | 0.81 |
+| Thermal decomposition (°C) | 1,498 measured | all, once | MAE 45.7, R² 0.43 | MAE 67.7 |
+| Stable on solvent removal | 992 measured | all, once | ROC AUC 0.81, accuracy 0.77 | accuracy 0.66 |
+| Stable in water | 234 measured | all, once | ROC AUC 0.73, accuracy 0.66 | accuracy 0.61 |
+| Water Henry coefficient (log10 mmol/g/Pa) | 9,929 simulated | 20% | MAE 0.98, R² 0.76 | MAE 2.17 |
+| Water uptake at 1 kPa (log10 mmol/g) | 5,950 simulated | 20% | MAE 0.43, R² 0.62 | MAE 0.80 |
 
-Read these as screening estimates. CoRE's three stabilities are
-themselves machine-learned predictions, not measurements, so those
-models are surrogates of surrogates. The water Henry coefficients are
-CoRE's Widom-insertion simulations; that the value is water's is
-inferred from the data (the file does not label it). There is no
-bundled gas-uptake model: MOFX-DB could not be reached from where this
-version was built. `the-void-train` trains one from hMOF isotherms in
-a few commands (below). `the-void-analyze --predict` adds the
-predictions to every report and `pred_` columns to the summary.
+Are the measured-label models better than what they replace? On the
+structures of the published models' own test split, which neither had
+seen, against the measured values:
+
+| | Published model (CoRE's value) | The Void 1.1 | The Void 1.2 |
+|---|---|---|---|
+| Thermal, MAE over 314 structures | 52.9 °C | 52.6 °C | 44.1 °C |
+| Solvent removal, ROC AUC over 200 structures | 0.71 | 0.72 | 0.79 |
+
+No such comparison is possible for water stability: CoRE's water values
+reproduce their "test" structures almost perfectly (ROC AUC 0.999), so
+they were fitted to them. `tools/compare_stability_models.py` reruns
+the comparison, and each model's `card.json` carries it.
+
+Read all of these as screening estimates, and the scores above as the
+honest size of the errors: a decomposition temperature is typically 45
+°C off, and the water-stability model, with 234 structures behind it,
+is right two times in three. MIL-53(Cr), which is water-stable, gets
+"not stable (56%)": close to a coin flip, which is what 56% says. The
+search for better tree settings helped the three regression models and
+was dropped for the two yes/no models, where it did worse on held-out
+structures; each card records both numbers. The water uptakes are at
+22% of the model water's saturation pressure, and CoRE has none there
+for about half its entries, mostly the ones that adsorb strongly.
+
+There is still no bundled CO2, CH4 or H2 uptake model: no open
+simulation database of those could be reached from where this version
+was built. `the-void-train` trains one from hMOF isotherms in a few
+commands (below), now with `--tune`, `--cross-validate` and
+`--classify`. `the-void-analyze --predict` adds the predictions to
+every report and `pred_` columns to the summary.
 Needs scikit-learn: `pip install -e ".[ml]"`.
 
 ## Command line
@@ -590,7 +634,7 @@ tools/             build_topology_library.py, build_coremof_index.py,
 .github/workflows  tests.yml: CI, full test suite + CLI smoke test, Python 3.11/3.12
                    release.yml: the Windows installer and the wheel, per release
 packaging/         the Windows build: PyInstaller recipe, launcher, Inno Setup script
-tests/             1437 tests, with openly licensed real-structure fixtures
+tests/             1475 tests, with openly licensed real-structure fixtures
 ```
 
 ## How to cite
@@ -598,13 +642,13 @@ tests/             1437 tests, with openly licensed real-structure fixtures
 If the Void, or numbers it produced, appear in a publication, please
 cite it:
 
-> B. M. Garmejani, the Void, version 1.1.1 (2026). Software, doi:10.5281/zenodo.23578711.
+> B. M. Garmejani, the Void, version 1.2.0 (2026). Software, doi:10.5281/zenodo.23578711.
 
 ```bibtex
 @software{the_void,
   author  = {M. Garmejani, Benyamin},
   title   = {the Void},
-  version = {1.1.1},
+  version = {1.2.0},
   year    = {2026},
   doi     = {10.5281/zenodo.23578711},
   url     = {https://github.com/benjen-mg/the-void},

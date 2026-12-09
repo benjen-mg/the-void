@@ -64,7 +64,7 @@ class AnalysisConfig:
     #: the Void's values recomputed under CoRE's convention.
     compare_coremof: bool = False
     #: Round 61: property models to apply - names of bundled models
-    #: ("water_kh", "thermal_stability", "solvent_stability",
+    #: ("water_kh", "water_uptake", "thermal_stability", "solvent_stability",
     #: "water_stability", or "all") or folders the-void-train wrote.
     predict: list[str] = field(default_factory=list)
 
@@ -738,14 +738,19 @@ def to_markdown(report: dict) -> str:
 
     if "predictions" in r:
         lines += ["", "## Predicted properties (models, not measurements)", "",
-                  "| Model | Prediction | 90% interval | In the training domain | Note |",
-                  "|---|---|---|---|---|"]
+                  "| Model | Prediction | 90% interval | In the training domain | "
+                  "What moved it most | Note |",
+                  "|---|---|---|---|---|---|"]
         for name, q in r["predictions"].get("models", {}).items():
-            unit = q.get("unit") or ""
-            value, low, high = (format_prediction(q.get(k), unit) for k in ("value", "low", "high"))
+            why = "; ".join(explanation_lines(q, top=3)) or "–"
             lines.append(
-                f"| {q['label']} | {value}{' ' + unit if unit else ''} | {low} to {high} | "
-                f"{'yes' if q.get('in_domain') else 'NO: an extrapolation'} | {q.get('note', '')} |")
+                f"| {q['label']} | {describe_prediction(q)} | {interval_text(q)} | "
+                f"{'yes' if q.get('in_domain') else 'NO: an extrapolation'} | {why} | "
+                f"{q.get('note', '')} |")
+        if any(q.get("contributions") for q in r["predictions"].get("models", {}).values()):
+            lines.append("\n\"What moved it most\": how far each group of descriptors moves "
+                         "this prediction from the model's average over its training "
+                         "structures (×/÷: a factor; %: percentage points of probability).")
         for key, message in (r["predictions"].get("notes") or {}).items():
             lines.append(f"\nDescriptor note ({key}): {message}.")
 
@@ -836,6 +841,68 @@ def format_prediction(value, unit: str = "") -> str:
     return f"{value:.3g}"
 
 
+def describe_prediction(q: dict) -> str:
+    """The predicted value in words: "412 °C", "2.1e-05 mmol/g/Pa", or
+    for a classifier its likelier outcome and that outcome's
+    probability, "stable (82%)"."""
+    if q.get("kind") == "classifier":
+        p = q.get("value")
+        if p is None or (isinstance(p, float) and math.isnan(p)):
+            return "–"
+        return f"{q.get('outcome') or ('yes' if p >= 0.5 else 'no')} ({max(p, 1 - p) * 100:.0f}%)"
+    unit = q.get("unit") or ""
+    return format_prediction(q.get("value"), unit) + (f" {unit}" if unit else "")
+
+
+def interval_text(q: dict) -> str:
+    """The 90% interval, or a dash for a classifier (whose answer is a
+    probability already)."""
+    if q.get("kind") == "classifier":
+        return "–"
+    unit = q.get("unit") or ""
+    return f"{format_prediction(q.get('low'), unit)} to {format_prediction(q.get('high'), unit)}"
+
+
+def format_contribution(value: float, scale: str, unit: str = "") -> str:
+    """One group's push on a prediction: "+35 °C"; for a model of
+    log10(value), the factor ("×3.2", "÷2.1"); for a probability,
+    percentage points ("+12%")."""
+    if scale.startswith("log10"):
+        factor = 10 ** abs(value)
+        return f"{'×' if value >= 0 else '÷'}{factor:.3g}"
+    if scale == "probability":
+        return f"{value * 100:+.0f}%"
+    text = f"{value:+.0f}" if unit == "°C" else f"{value:+.3g}"
+    return text + (f" {unit}" if unit else "")
+
+
+def explanation_lines(q: dict, top: int | None = None) -> list[str]:
+    """["Metal: +35 °C", ...], largest first; [] when the model gives no
+    explanation (one saved before 1.2.0, or too many descriptor groups)."""
+    scale = q.get("explanation_scale") or ""
+    pairs = q.get("contributions") or []
+    return [f"{group}: {format_contribution(value, scale, q.get('unit') or '')}"
+            for group, value in pairs[:top]]
+
+
+def explanation_baseline(q: dict) -> str:
+    """What the contributions are measured from: the model's average
+    prediction over a sample of its training structures."""
+    baseline = q.get("baseline")
+    if baseline is None or (isinstance(baseline, float) and math.isnan(baseline)) \
+            or not q.get("contributions"):
+        return ""
+    scale = q.get("explanation_scale") or ""
+    unit = q.get("unit") or ""
+    if scale.startswith("log10"):
+        shown = format_prediction(10 ** baseline, unit) + (f" {unit}" if unit else "")
+    elif scale == "probability":
+        shown = f"{baseline * 100:.0f}%"
+    else:
+        shown = format_prediction(baseline, unit) + (f" {unit}" if unit else "")
+    return f"relative to the model's average, {shown}"
+
+
 def summary_row(report: dict) -> dict:
     r = report.get("results", {})
     pore = r.get("pore", {})
@@ -868,6 +935,8 @@ def summary_row(report: dict) -> dict:
         row[f"pred_{name}_low"] = p.get("low")
         row[f"pred_{name}_high"] = p.get("high")
         row[f"pred_{name}_in_domain"] = p.get("in_domain")
+        if p.get("kind") == "classifier":
+            row[f"pred_{name}_outcome"] = p.get("outcome")
     if "raspa_export" in r:
         directory = r["raspa_export"].get("directory")
         row["raspa_folder"] = Path(directory).name if directory else ""

@@ -35,8 +35,8 @@ def predict_structure(structure, models=None, *, summary_row=None, samples_per_a
     """{"predictions": [Prediction...], "descriptors": {set: row},
     "notes": {...}} for one structure.
 
-    coremof-v1 models get descriptors computed as CoRE MOF 2024 computes
-    its own; void-v1 models need the structure's the-void-analyze
+    coremof-v1 and -v2 models get descriptors computed as CoRE MOF 2024
+    computes its own; void-v1 models need the structure's the-void-analyze
     summary row (summary_row), computed here if not given. cached:
     CoRE-convention results already computed (pores, surface, oms,
     topology), passed to coremof_descriptors."""
@@ -44,13 +44,17 @@ def predict_structure(structure, models=None, *, summary_row=None, samples_per_a
 
     chosen = resolve(models)
     rows, notes = {}, {}
-    if any(m.descriptor_set == "coremof-v1" for m in chosen):
-        rows["coremof-v1"], notes = D.coremof_descriptors(
+    core_sets = sorted({m.descriptor_set for m in chosen} & {"coremof-v1", "coremof-v2"})
+    if core_sets:
+        # One computation serves both: coremof-v2 is coremof-v1 and the
+        # linker graph descriptors.
+        row, notes = D.coremof_descriptors(
             structure, samples_per_atom=samples_per_atom, **(cached or {}))
+        rows[core_sets[-1]] = row
     predictions = []
     for model in chosen:
-        if model.descriptor_set == "coremof-v1":
-            row = rows["coremof-v1"]
+        if model.descriptor_set in ("coremof-v1", "coremof-v2"):
+            row = rows[core_sets[-1]]
         elif model.descriptor_set == "void-v1":
             if summary_row is None:
                 from thevoid_core.services.report import AnalysisConfig, run_analysis, summary_row as sr

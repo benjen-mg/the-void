@@ -855,11 +855,13 @@ class MainWindow(QMainWindow):
         # Round 61.
         self.predict_action = analysis_menu.addAction("Predict Properties...")
         self.predict_action.setToolTip(
-            "Estimate the water Henry coefficient and the thermal, solvent-removal "
-            "and water stabilities with models trained on CoRE MOF 2024 "
-            "(gradient boosting on pore, surface, chemistry and topology "
-            "descriptors), each with a 90% interval and an applicability-domain "
-            "flag. Model estimates, not measurements."
+            "Estimate the thermal, solvent-removal and water stabilities (models "
+            "trained on measured values from the literature) and the water Henry "
+            "coefficient and uptake (trained on CoRE MOF 2024's simulations): "
+            "gradient boosting on pore, surface, chemistry, linker and topology "
+            "descriptors. Each comes with a 90% interval or a probability, an "
+            "applicability-domain flag, and what moved it most. Model estimates, "
+            "not measurements."
         )
         self.predict_action.triggered.connect(lambda: self.predict_properties())
 

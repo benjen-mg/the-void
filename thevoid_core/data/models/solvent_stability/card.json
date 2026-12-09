@@ -1,95 +1,234 @@
 {
- "caveat": "Trained on CoRE MOF 2024's solvent-removal stabilities, which are ML predictions, not measurements.",
+ "caveat": "Trained on measurements mined from the literature (MOFSimplify data, Kulik group), which carry the scatter of how different groups measure and report stability.",
  "training_data": {
   "database": "CoRE MOF 2024 (computation-ready subset)",
   "citation": "G. Zhao, L. Brabson, S. Chheda, J. Huang, H. Kim, K. Liu et al., CoRE MOF DB: a curated experimental metal-organic framework database with machine-learned properties for integrated material-process screening, Matter 8, 102140 (2025)",
   "doi": "10.1016/j.matt.2025.102140",
   "licence": "CC-BY-4.0",
   "index_sha256": "5273f40521a3bb27576b9c303b545a386151f0523e4b70c5f01df629f1778a94",
-  "linker_table": "coremof2024_linkers.json.gz"
+  "linker_table": "coremof2024_linkers.json.gz",
+  "labels": {
+   "citations": [
+    "A. Nandy, C. Duan, H. J. Kulik, J. Am. Chem. Soc. 143, 17535 (2021)",
+    "A. Nandy, G. Terrones, N. Arunachalam, C. Duan, D. W. Kastner, H. J. Kulik, Sci. Data 9, 74 (2022)",
+    "G. G. Terrones et al., Metal-Organic Framework Stability in Water and Harsh Environments from Data-Driven Models Trained on the Diverse WS24 Data Set, J. Am. Chem. Soc. (2024)"
+   ],
+   "commit": "5693968b3e9b9e26eab3bdb1db908ae2877d4bb7",
+   "copyright": "Copyright (c) 2023 Kulik Group",
+   "entries": {
+    "solvent": 1670,
+    "thermal_C": 2580,
+    "water": 399
+   },
+   "index_sha256": "5273f40521a3bb27576b9c303b545a386151f0523e4b70c5f01df629f1778a94",
+   "licence": "MIT",
+   "name": "MOFSimplify stability data sets (Kulik group)",
+   "structures": {
+    "solvent": 992,
+    "thermal_C": 1498,
+    "water": 234
+   },
+   "url": "https://github.com/hjkgrp/MOFSimplify",
+   "what": "thermal_C: measured decomposition temperature; solvent: 1 stable on solvent removal; water: 1 stable in water (WS24 classes 3-4); keyed by CoRE MOF 2024 index entry, matched by CSD refcode",
+   "file": "measured_stability.json.gz"
+  }
  },
  "convention": "descriptors computed as CoRE MOF 2024: Zeo++'s CCDC radii, 1.655 \u00c5 probe (the Void: radii='ccdc')",
- "clip": [
-  0.0,
-  1.0
+ "kind": "classifier",
+ "interval": "normalised",
+ "calibration": {
+  "a": 0.3332011667610119,
+  "b": 0.1122637176879715
+ },
+ "classes": [
+  "collapses",
+  "stable"
  ],
- "trained": "2026-09-30T19:48:56+13:00",
+ "trained": "2026-11-16T15:32:14+13:00",
  "rows": {
-  "train": 11405,
-  "calibration": 1618,
-  "test": 3243,
-  "groups": 9162
+  "rows": 1670,
+  "groups": 993,
+  "folds": 5
  },
  "recipe": {
   "ensemble_size": 5,
-  "subsample": 0.8,
-  "hyperparameters": {
-   "max_iter": 200,
-   "learning_rate": 0.1,
-   "max_leaf_nodes": 31,
-   "min_samples_leaf": 20,
-   "l2_regularization": 0.0
-  },
-  "split": "70/10/20 by group",
+  "subsample": null,
+  "hyperparameters": [
+   {
+    "max_iter": 200,
+    "learning_rate": 0.1,
+    "max_leaf_nodes": 31,
+    "min_samples_leaf": 20,
+    "l2_regularization": 0.0
+   },
+   {
+    "max_iter": 200,
+    "learning_rate": 0.1,
+    "max_leaf_nodes": 31,
+    "min_samples_leaf": 20,
+    "l2_regularization": 0.0
+   },
+   {
+    "max_iter": 200,
+    "learning_rate": 0.1,
+    "max_leaf_nodes": 31,
+    "min_samples_leaf": 20,
+    "l2_regularization": 0.0
+   },
+   {
+    "max_iter": 200,
+    "learning_rate": 0.1,
+    "max_leaf_nodes": 31,
+    "min_samples_leaf": 20,
+    "l2_regularization": 0.0
+   },
+   {
+    "max_iter": 200,
+    "learning_rate": 0.1,
+    "max_leaf_nodes": 31,
+    "min_samples_leaf": 20,
+    "l2_regularization": 0.0
+   }
+  ],
+  "validation": "cv",
+  "split": "5-fold cross-validation by group: every row is predicted by a model fitted without its group",
   "seed": 0,
-  "interval": "90% split conformal, normalised by the ensemble spread",
-  "domain": "mean distance to 5 nearest training rows (standardised) above their 95th percentile"
+  "tuned": false,
+  "settings_compared": 0,
+  "interval": "none: a classifier gives a probability",
+  "probability": "recalibrated on held-out rows (Platt)",
+  "domain": "mean distance to 5 nearest training rows (standardised) above their 95th percentile",
+  "explanation": "exact Shapley values of descriptor groups against 32 training rows",
+  "tuning_comparison": {
+   "metric": "ROC AUC",
+   "default_settings": 0.8130767374517376,
+   "tuned_settings": 0.7911591055341054,
+   "kept": "default",
+   "note": "held-out rows; with validation 'cv' the tuned number is nested (settings chosen without the held-out fold)"
+  }
  },
  "test_metrics": {
-  "n": 3243,
-  "mae": 0.14354701308203452,
-  "rmse": 0.1902207316212553,
-  "r2": 0.4832077293541718,
-  "spearman": 0.6746883362223173,
-  "interval_coverage": 0.9016342892383595,
-  "baseline_mae": 0.22436797986984622,
-  "inside_domain_fraction": 0.940795559666975,
-  "mae_inside_domain": 0.1424571225556136,
-  "mae_outside_domain": 0.16086605472844204
+  "n": 1670,
+  "positive_fraction": 0.6646706586826348,
+  "roc_auc": 0.8130767374517376,
+  "accuracy": 0.7676646706586826,
+  "balanced_accuracy": 0.7035633848133849,
+  "brier": 0.15727149866990262,
+  "baseline_accuracy": 0.6646706586826348,
+  "baseline_brier": 0.2228835741690272,
+  "reliability": [
+   {
+    "predicted": "0.0-0.2",
+    "n": 158,
+    "mean_predicted": 0.13290556154158786,
+    "observed": 0.04430379746835443
+   },
+   {
+    "predicted": "0.2-0.4",
+    "n": 151,
+    "mean_predicted": 0.2994230162915741,
+    "observed": 0.3841059602649007
+   },
+   {
+    "predicted": "0.4-0.6",
+    "n": 261,
+    "mean_predicted": 0.5190331162539428,
+    "observed": 0.6015325670498084
+   },
+   {
+    "predicted": "0.6-0.8",
+    "n": 406,
+    "mean_predicted": 0.7092420436956234,
+    "observed": 0.6650246305418719
+   },
+   {
+    "predicted": "0.8-1.0",
+    "n": 694,
+    "mean_predicted": 0.893934038036801,
+    "observed": 0.8904899135446686
+   }
+  ],
+  "inside_domain_fraction": 0.9802395209580839
  },
  "features_without_values": [],
- "metrics_scale": "the target",
+ "metrics_scale": "probability",
  "most_important_features": [
   [
    "lcd_A",
-   0.029402
-  ],
-  [
-   "linker_O_fraction",
-   0.027019
-  ],
-  [
-   "mean_atomic_mass",
-   0.026333
+   0.05856
   ],
   [
    "linker_heavy_atoms_max",
-   0.019722
+   0.04601
+  ],
+  [
+   "linker_ring_atom_fraction",
+   0.02774
+  ],
+  [
+   "linker_O_fraction",
+   0.023608
+  ],
+  [
+   "metal_electronegativity_mean",
+   0.023401
+  ],
+  [
+   "mean_atomic_mass",
+   0.0201
+  ],
+  [
+   "n_metal_species",
+   0.015144
   ],
   [
    "linker_N_fraction",
-   0.015487
-  ],
-  [
-   "density_g_cm3",
-   0.014384
-  ],
-  [
-   "pld_A",
-   0.012683
-  ],
-  [
-   "asa_m2_g",
-   0.011315
+   0.011243
   ]
  ],
- "training_seconds": 8.6,
+ "comparison": {
+  "what": "the published model's own test structures, measured labels; this model refitted without them",
+  "test_rows": 343,
+  "train_rows": 1327,
+  "test_structures": 200,
+  "this_model": {
+   "n": 343,
+   "positive_fraction": 0.6326530612244898,
+   "roc_auc": 0.7928095969570624,
+   "accuracy": 0.7521865889212828,
+   "balanced_accuracy": 0.7059651817716334,
+   "brier": 0.19478811376510383,
+   "baseline_accuracy": 0.6326530612244898,
+   "baseline_brier": 0.23240316534777175
+  },
+  "published_model": {
+   "n": 329,
+   "positive_fraction": 0.6291793313069909,
+   "roc_auc": 0.7135899263483012,
+   "accuracy": 0.6869300911854104,
+   "balanced_accuracy": 0.6519165280747605,
+   "brier": 0.21380704325907338,
+   "baseline_accuracy": 0.6291793313069909,
+   "baseline_brier": 0.2333127003630787
+  },
+  "void_1_1_model": {
+   "n": 343,
+   "positive_fraction": 0.6326530612244898,
+   "roc_auc": 0.7160412552117621,
+   "accuracy": 0.7026239067055393,
+   "balanced_accuracy": 0.6318484383000512,
+   "brier": 0.19725867046253565,
+   "baseline_accuracy": 0.6326530612244898,
+   "baseline_brier": 0.23240316534777175
+  }
+ },
+ "training_seconds": 157.3,
  "name": "solvent_stability",
- "label": "Stable on solvent removal (probability)",
+ "label": "Stable on solvent removal",
  "unit": "",
- "target": "stability_solvent",
+ "target": "solvent",
  "transform": "none",
- "descriptor_set": "coremof-v1",
+ "descriptor_set": "coremof-v2",
  "features": [
   "lcd_A",
   "pld_A",
@@ -133,7 +272,23 @@
   "net_sod",
   "net_bcu",
   "net_other",
-  "net_unstable"
+  "net_unstable",
+  "linker_rings_mean",
+  "linker_five_rings_mean",
+  "linker_carboxylates_mean",
+  "linker_ring_N_mean",
+  "linker_ring_NN_bonds_mean",
+  "linker_terminal_N_mean",
+  "linker_terminal_O_mean",
+  "linker_halogens_mean",
+  "linker_oxo_S_P_mean",
+  "linker_donor_groups_mean",
+  "linker_diameter_mean",
+  "linker_rings_max",
+  "linker_carboxylates_max",
+  "linker_donor_groups_max",
+  "linker_diameter_max",
+  "linker_ring_atom_fraction"
  ],
  "nets": [
   "pcu",
@@ -152,8 +307,8 @@
   "sod",
   "bcu"
  ],
- "k": 4.76266428798832,
- "s0": 0.030458362771705712,
- "domain_threshold": 4.439572860218203,
+ "k": 1.0,
+ "s0": 0.0,
+ "domain_threshold": 5.618700710450474,
  "sklearn_version": "1.9.1"
 }

@@ -15,6 +15,11 @@ the Void analyses, and the two are checked to agree
     with CoRE's to a median 0.03 Å (PLD) and about 1% (ASA) on 76
     structures (rounds 56-58). Its linker chemistry comes from the
     organic fragments of the bond graph (organic_fragments).
+"coremof-v2" (version 1.2.0): coremof-v1 and LINKER_GRAPH_FEATURES, what
+    the linkers are built from (rings, carboxylates, azole nitrogens,
+    functional groups, length), read from the heavy-atom graph alone.
+    Training: the graphs of CoRE's MOFid SMILES. A structure: the bond
+    graph of each organic fragment. Both go through linker_graph_counts.
 "void-v1": models trained on a the-void-analyze batch (the-void-train).
     Both sides are the same summary-CSV columns plus composition
     features parsed from its formula, so training and prediction go
@@ -125,6 +130,162 @@ def linker_features(fragments) -> dict:
     return out
 
 
+#: What a linker's heavy-atom graph is described by (coremof-v2). No
+#: bond orders or hydrogens are used: a structure from diffraction has
+#: neither reliably, and MOFid's SMILES and the Void's bond graph agree
+#: on which heavy atoms are joined.
+LINKER_GRAPH_COUNTS = ("rings", "five_rings", "carboxylates", "ring_N", "ring_NN_bonds",
+                       "terminal_N", "terminal_O", "halogens", "oxo_S_P", "donor_groups",
+                       "diameter")
+#: Per-structure features made from them: the mean over the distinct
+#: linkers of each, the largest of four, and the share of ring atoms.
+LINKER_GRAPH_FEATURES = (
+    *(f"linker_{name}_mean" for name in LINKER_GRAPH_COUNTS),
+    "linker_rings_max", "linker_carboxylates_max", "linker_donor_groups_max",
+    "linker_diameter_max", "linker_ring_atom_fraction",
+)
+
+#: coremof-v2 (version 1.2.0): coremof-v1 and the linkers' graphs.
+COREMOF_V2 = (*COREMOF_V1, *LINKER_GRAPH_FEATURES)
+#: The order linker graph counts are stored in (data/coremof2024_linkers).
+LINKER_GRAPH_STORED = (*LINKER_GRAPH_COUNTS, "heavy_atoms", "ring_atoms")
+
+HALOGENS = ("F", "Cl", "Br", "I")
+
+
+def linker_graph_counts(symbols, edges) -> dict:
+    """LINKER_GRAPH_COUNTS (and ring_atoms, heavy_atoms) of one linker:
+    symbols of its atoms and the (i, j) pairs that are bonded. Hydrogens
+    are dropped first.
+
+    rings          independent rings (bonds - atoms + 1: benzene 1,
+                   naphthalene 2, biphenyl 2)
+    five_rings     five-membered rings among a smallest set of rings
+    carboxylates   carbons carrying two oxygens that are bonded to
+                   nothing else in the linker
+    ring_N         nitrogens in a ring (pyridyl, azolate)
+    ring_NN_bonds  N-N bonds in a ring (pyrazolate 1, 1,2,4-triazolate
+                   1, tetrazolate 3)
+    terminal_N     nitrogens with one neighbour (amine, nitrile)
+    terminal_O     oxygens with one neighbour outside a carboxylate
+                   (hydroxy, phenolate, carbonyl, N-oxide, nitro)
+    halogens       F, Cl, Br, I
+    oxo_S_P        S or P carrying two or more such oxygens (sulfonate,
+                   phosphonate)
+    donor_groups   carboxylates + ring N with two neighbours + oxo_S_P:
+                   roughly, the points a linker binds metals with
+    diameter       bonds along the longest shortest path: its length
+    """
+    import networkx as nx
+
+    keep = [i for i, s in enumerate(symbols) if s not in ("H", "D", "T")]
+    index = {old: new for new, old in enumerate(keep)}
+    heavy = [symbols[i] for i in keep]
+    graph = nx.Graph()
+    graph.add_nodes_from(range(len(heavy)))
+    graph.add_edges_from((index[a], index[b]) for a, b in edges
+                         if a in index and b in index and a != b)
+    out = dict.fromkeys(LINKER_GRAPH_COUNTS, 0.0)
+    out["heavy_atoms"] = float(len(heavy))
+    out["ring_atoms"] = 0.0
+    if not heavy:
+        return out
+    parts = nx.number_connected_components(graph)
+    out["rings"] = float(graph.number_of_edges() - len(heavy) + parts)
+    in_ring = set()
+    if out["rings"]:
+        cycles = nx.minimum_cycle_basis(graph)
+        out["five_rings"] = float(sum(1 for c in cycles if len(c) == 5))
+        for cycle in cycles:
+            in_ring.update(cycle)
+    out["ring_atoms"] = float(len(in_ring))
+    degree = dict(graph.degree())
+    carboxylate_oxygens = set()
+    for i, symbol in enumerate(heavy):
+        if symbol != "C":
+            continue
+        oxygens = [j for j in graph[i] if heavy[j] == "O" and degree[j] == 1]
+        if len(oxygens) >= 2:
+            out["carboxylates"] += 1
+            carboxylate_oxygens.update(oxygens)
+    two_coordinate_ring_n = 0
+    for i, symbol in enumerate(heavy):
+        if symbol == "N":
+            if i in in_ring:
+                out["ring_N"] += 1
+                two_coordinate_ring_n += degree[i] == 2
+            elif degree[i] == 1:
+                out["terminal_N"] += 1
+        elif symbol == "O":
+            if degree[i] == 1 and i not in carboxylate_oxygens:
+                out["terminal_O"] += 1
+        elif symbol in HALOGENS:
+            out["halogens"] += 1
+        elif symbol in ("S", "P"):
+            if sum(1 for j in graph[i] if heavy[j] == "O" and degree[j] == 1) >= 2:
+                out["oxo_S_P"] += 1
+    out["ring_NN_bonds"] = float(sum(1 for a, b in graph.edges
+                                     if heavy[a] == "N" and heavy[b] == "N"
+                                     and a in in_ring and b in in_ring))
+    out["donor_groups"] = out["carboxylates"] + two_coordinate_ring_n + out["oxo_S_P"]
+    largest = max(nx.connected_components(graph), key=len)
+    out["diameter"] = float(nx.diameter(graph.subgraph(largest))) if len(largest) > 1 else 0.0
+    return out
+
+
+def linker_graph_features(counts_per_linker) -> dict:
+    """LINKER_GRAPH_FEATURES from the linker_graph_counts of each
+    distinct linker; all missing when there is none."""
+    rows = [c for c in counts_per_linker if c and c.get("heavy_atoms")]
+    if not rows:
+        return dict.fromkeys(LINKER_GRAPH_FEATURES, NAN)
+    out = {f"linker_{name}_mean": sum(r[name] for r in rows) / len(rows)
+           for name in LINKER_GRAPH_COUNTS}
+    for name in ("rings", "carboxylates", "donor_groups", "diameter"):
+        out[f"linker_{name}_max"] = max(r[name] for r in rows)
+    out["linker_ring_atom_fraction"] = (sum(r["ring_atoms"] for r in rows)
+                                        / sum(r["heavy_atoms"] for r in rows))
+    return out
+
+
+#: Groups of descriptors a prediction is explained by, in the order
+#: shown. A descriptor belongs to the first group whose test it passes.
+FEATURE_GROUPS = (
+    ("Pore size and surface", lambda f: f in (
+        "lcd_A", "pld_A", "asa_m2_g", "nasa_m2_g", "void_fraction_percent",
+        "channel_asa_m2_per_g", "accessible_dimensionality")),
+    ("Density and atomic mass", lambda f: f in ("density_g_cm3", "mean_atomic_mass")),
+    ("Open metal sites", lambda f: f == "has_oms"),
+    ("Metal", lambda f: f.startswith(("metal_", "n_metal")) or f in (
+        "has_lanthanide", "has_alkali_or_alkaline_earth")),
+    ("Linker binding groups", lambda f: f.startswith("linker_") and any(
+        key in f for key in ("carboxylates", "ring_N", "donor_groups", "oxo_S_P"))),
+    ("Linker size and rings", lambda f: f.startswith("linker_") and any(
+        key in f for key in ("rings", "diameter", "ring_atom", "heavy_atoms", "linker_types"))),
+    ("Linker elements and functional groups", lambda f: f.startswith("linker_")
+     or f.endswith("_fraction")),
+    ("Net and interpenetration", lambda f: f.startswith("net_") or f in (
+        "dimension", "catenation")),
+)
+
+
+def feature_group(feature: str) -> str:
+    for name, test in FEATURE_GROUPS:
+        if test(feature):
+            return name
+    return "Other descriptors"
+
+
+def feature_groups(features) -> list:
+    """[(group, [positions in features]), ...], groups in display order,
+    empty ones left out."""
+    found = {}
+    for i, feature in enumerate(features):
+        found.setdefault(feature_group(feature), []).append(i)
+    order = [name for name, _test in FEATURE_GROUPS] + ["Other descriptors"]
+    return [(name, found[name]) for name in order if name in found]
+
+
 def net_code(text: str | None) -> str:
     """The net of a topology cell: an RCSR code; "other" for a net
     outside the reference library; "unstable"; or "" when no net was
@@ -163,9 +324,10 @@ def net_features(net: str | None, nets=COREMOF_NETS) -> dict:
 
 
 def coremof_row(entry_values: dict, linkers: dict | None) -> dict:
-    """coremof-v1 descriptors of one CoRE MOF 2024 index entry.
-    linkers: {"fragments": [element counts...]} from the linker table,
-    or None when CoRE gives no MOFid for the entry."""
+    """coremof-v1 and -v2 descriptors of one CoRE MOF 2024 index entry.
+    linkers: {"fragments": [element counts...], "graphs": [stored graph
+    counts...]} from the linker table, or None when CoRE gives no MOFid
+    for the entry."""
     v = entry_values
     oms = v.get("has_oms")
     row = {
@@ -182,6 +344,9 @@ def coremof_row(entry_values: dict, linkers: dict | None) -> dict:
     row.update(metal_features(metals))
     row.update(linker_features(linkers["fragments"]) if linkers else
                linker_features([]) | {"linker_types": NAN})
+    graphs = (linkers or {}).get("graphs")
+    row.update(linker_graph_features(
+        [dict(zip(LINKER_GRAPH_STORED, stored)) for stored in graphs] if graphs else []))
     row.update(net_features(v.get("topology")))
     return row
 
@@ -191,13 +356,12 @@ def coremof_row(entry_values: dict, linkers: dict | None) -> dict:
 # ----------------------------------------------------------------------
 
 
-def organic_fragments(structure, bonds=None) -> list:
-    """Element counts of each distinct linker: a carbon-containing
-    component of the bond graph with its metals removed (as MOFid
-    splits a MOF), that bonds to at least two metal atoms - a ligand on
-    a single metal (a coordinated solvent, a terminal formate) links
-    nothing. On 124 CoRE SI structures this gives exactly the linker
-    chemistry of CoRE's MOFid strings for 118."""
+def _organic_parts(structure, bonds=None):
+    """(symbols, bonds, {root: member atoms}) for each linker: a
+    carbon-containing component of the bond graph with its metals
+    removed (as MOFid splits a MOF), that bonds to at least two metal
+    atoms - a ligand on a single metal (a coordinated solvent, a
+    terminal formate) links nothing. One per distinct composition."""
     from thevoid_core.data.metal_classification import is_metal
     from thevoid_core.services.pore_analysis import major_occupancy_structure
 
@@ -219,11 +383,12 @@ def organic_fragments(structure, bonds=None) -> list:
     for bond in bonds:
         if not (metal[bond.atom1] or metal[bond.atom2]):
             parent[find(bond.atom1)] = find(bond.atom2)
-    counts, contacts = {}, {}
+    counts, contacts, members = {}, {}, {}
     for i, symbol in enumerate(symbols):
         if not metal[i]:
             counts.setdefault(find(i), {})
             counts[find(i)][symbol] = counts[find(i)].get(symbol, 0) + 1
+            members.setdefault(find(i), []).append(i)
     for bond in bonds:
         a, b = bond.atom1, bond.atom2
         if metal[a] == metal[b]:
@@ -234,8 +399,29 @@ def organic_fragments(structure, bonds=None) -> list:
     distinct = {}
     for root, c in counts.items():
         if c.get("C") and len(contacts.get(root, ())) >= 2:
-            distinct[tuple(sorted(c.items()))] = c
-    return list(distinct.values())
+            distinct.setdefault(tuple(sorted(c.items())), (c, root))
+    return symbols, metal, bonds, find, members, list(distinct.values())
+
+
+def organic_fragments(structure, bonds=None) -> list:
+    """Element counts of each distinct linker (see _organic_parts). On
+    124 CoRE SI structures this gives exactly the linker chemistry of
+    CoRE's MOFid strings for 118."""
+    return [counts for counts, _root in _organic_parts(structure, bonds)[5]]
+
+
+def organic_linker_graphs(structure, bonds=None) -> list:
+    """(symbols, bonded pairs) of each distinct linker, for
+    linker_graph_counts: the same linkers as organic_fragments."""
+    symbols, metal, bonds, find, members, distinct = _organic_parts(structure, bonds)
+    out = []
+    for _counts, root in distinct:
+        atoms = members[root]
+        local = {atom: i for i, atom in enumerate(atoms)}
+        edges = [(local[b.atom1], local[b.atom2]) for b in bonds
+                 if b.atom1 in local and b.atom2 in local]
+        out.append(([symbols[a] for a in atoms], edges))
+    return out
 
 
 def _supported():
@@ -246,7 +432,7 @@ def _supported():
 
 def coremof_descriptors(structure, *, samples_per_atom: int = 1000, pores=None, surface=None,
                         oms=None, topology=None) -> tuple[dict, dict]:
-    """(coremof-v1 descriptors, notes) of a structure, computed under
+    """(coremof-v1 and -v2 descriptors, notes) of a structure, computed under
     CoRE MOF 2024's convention (CCDC radii, 1.655 Å probe). pores,
     surface, oms and topology: results already computed that way
     (internal result objects), so a caller with a cache (thevoid's
@@ -296,6 +482,9 @@ def coremof_descriptors(structure, *, samples_per_atom: int = 1000, pores=None, 
                          + ", ".join(sorted(set(facts.metals) - _supported())) + ": left missing")
     row.update(metal_features(sorted(facts.metals)))
     row.update(linker_features(organic_fragments(ordered, bonds)))
+    row.update(linker_graph_features(
+        [linker_graph_counts(symbols, edges)
+         for symbols, edges in organic_linker_graphs(ordered, bonds)]))
     if topology is None:
         try:
             from thevoid_core.services.topology import analyze_topology

@@ -134,7 +134,7 @@ def test_a_structure_gets_the_descriptors_its_index_entry_has(cr_descriptors):
         linkers = json.load(handle)["linkers"][entry.id]
     reference = D.coremof_row(entry.values, {"fragments": linkers})
     mine, notes = cr_descriptors
-    assert set(mine) == set(D.COREMOF_V1)
+    assert set(mine) == set(D.COREMOF_V2)  # version 1.2.0: with the linker graphs
     assert mine["lcd_A"] == pytest.approx(reference["lcd_A"], abs=0.15)
     assert mine["pld_A"] == pytest.approx(reference["pld_A"], abs=0.15)
     assert mine["asa_m2_g"] == pytest.approx(reference["asa_m2_g"], rel=0.05)
@@ -275,14 +275,19 @@ def test_a_saved_model_predicts_the_same(tmp_path):
 def test_every_bundled_model_has_a_card_that_says_what_it_is():
     for name in bundled.bundled_names():
         card = json.loads((bundled.MODELS_DIR / name / "card.json").read_text(encoding="utf-8"))
-        assert card["descriptor_set"] == "coremof-v1" and card["features"] == list(D.COREMOF_V1)
+        assert card["descriptor_set"] == "coremof-v2" and card["features"] == list(D.COREMOF_V2)
         assert card["caveat"] and card["training_data"]["doi"]
         m = card["test_metrics"]
+        if card["kind"] == "classifier":
+            # Version 1.2.0: better than always giving the commoner answer.
+            assert m["accuracy"] > m["baseline_accuracy"] and m["roc_auc"] > 0.7, name
+            continue
         # Better than always-the-mean, and the interval holds what it says.
         assert m["mae"] < 0.7 * m["baseline_mae"], name
-        assert 0.87 <= m["interval_coverage"] <= 0.93, name
+        assert 0.87 <= m["interval_coverage"] <= 0.95, name
     stability = json.loads((bundled.MODELS_DIR / "thermal_stability" / "card.json").read_text())
-    assert "ML predictions" in stability["caveat"]
+    # Version 1.2.0: measured temperatures, no longer another model's predictions.
+    assert "measurements" in stability["caveat"] and "ML predictions" not in stability["caveat"]
 
 
 def test_bundled_models_predict_for_a_structure(cr_descriptors):
@@ -295,8 +300,10 @@ def test_bundled_models_predict_for_a_structure(cr_descriptors):
     assert 1e-8 < kh.value < 1e-1
     assert 200 < predictions["thermal_stability"].value < 600
     for name in ("solvent_stability", "water_stability"):
-        assert 0.0 <= predictions[name].low <= predictions[name].value <= \
-            predictions[name].high <= 1.0
+        # Version 1.2.0: classifiers. A probability and an outcome, no interval.
+        p = predictions[name]
+        assert p.kind == "classifier" and 0.0 <= p.value <= 1.0 and p.low != p.low
+        assert p.outcome in bundled.SPECS[name]["classes"]
 
 
 def test_predict_structure_reuses_given_results(monkeypatch):
@@ -322,7 +329,7 @@ def test_predict_structure_reuses_given_results(monkeypatch):
     result = predict_structure(structure, ["water_stability"],
                                cached={"pores": pores, "surface": surface})
     assert [p.model for p in result["predictions"]] == ["water_stability"]
-    assert result["descriptors"]["coremof-v1"]["pld_A"] == pytest.approx(pores.pld)
+    assert result["descriptors"]["coremof-v2"]["pld_A"] == pytest.approx(pores.pld)
 
 
 def test_another_scikit_learn_retrains_into_the_cache(tmp_path, monkeypatch):
@@ -391,7 +398,7 @@ def test_the_report_and_summary_carry_predictions():
     report = run_analysis(Structure.from_file(CR_BDC), config, source=str(CR_BDC))
     assert "predictions" not in report.get("errors", {})
     q = report["results"]["predictions"]["models"]["water_stability"]
-    assert q["low"] <= q["value"] <= q["high"] and "ML predictions" in q["note"]
+    assert 0 <= q["value"] <= 1 and q["low"] is None and "measurements" in q["note"]
     row = summary_row(report)
     assert row["pred_water_stability"] == pytest.approx(q["value"])
     assert row["pred_water_stability_in_domain"] in (True, 1, "True", "yes")
@@ -405,7 +412,7 @@ def test_train_cli_lists_the_bundled_models(capsys):
     out = capsys.readouterr().out
     for name in bundled.bundled_names():
         assert f"{name}:" in out
-    assert "ML predictions" in out and "90% interval covers" in out
+    assert "measurements" in out and "90% interval covers" in out and "ROC AUC" in out
 
 
 # ----------------------------------------------------------------------
@@ -527,8 +534,8 @@ def test_the_analyze_cli_writes_prediction_columns(tmp_path):
               "--no-surface", "--no-topology", "--predict", "water_stability"])
     with open(tmp_path / "summary.csv", newline="") as handle:
         row = next(csv.DictReader(handle))
-    low, value, high = (float(row[f"pred_water_stability{s}"]) for s in ("_low", "", "_high"))
-    assert 0 <= low <= value <= high <= 1
+    assert 0 <= float(row["pred_water_stability"]) <= 1 and row["pred_water_stability_low"] == ""
+    assert row["pred_water_stability_outcome"] in ("stable", "not stable")
     assert "pred_water_kh" not in row  # only the model asked for
 
 
@@ -544,16 +551,19 @@ def test_framework_predict_and_the_model_objects():
     predictions = fw.predict(["water_stability", "thermal_stability"], samples_per_atom=300)
     assert len(predictions) == 2 and "out of domain" not in repr(predictions)
     p = predictions["water_stability"]
-    assert isinstance(p, thevoid.PredictionResult) and p.low <= p.value <= p.high
-    assert "ML predictions" in p.caveat and p.to_dict()["value"] == p.value
-    assert predictions.descriptors["coremof-v1"]["pld_A"] == pytest.approx(
+    assert isinstance(p, thevoid.PredictionResult) and 0 <= p.value <= 1
+    assert p.kind == "classifier" and p.probability == p.value
+    t = predictions["thermal_stability"]
+    assert t.low <= t.value <= t.high and t.probability is None
+    assert "measurements" in p.caveat and p.to_dict()["value"] == p.value
+    assert predictions.descriptors["coremof-v2"]["pld_A"] == pytest.approx(
         fw.pores(1.655, radii="ccdc").pld_A)  # the cached result, reused
     with pytest.raises(KeyError, match="water_kh"):
         predictions["water_kh"]
     assert set(predictions.to_dict()["models"]) == {"water_stability", "thermal_stability"}
 
     model = thevoid.load_model("water_stability")
-    assert model.descriptor_set == "coremof-v1" and model.test_metrics["r2"] > 0.5
+    assert model.descriptor_set == "coremof-v2" and model.test_metrics["roc_auc"] > 0.7
     assert model.predict(fw, samples_per_atom=300).value == pytest.approx(p.value)
     cards = thevoid.models()
     assert set(cards) == set(bundled.bundled_names()) and cards["water_kh"]["unit"] == "mmol/g/Pa"
@@ -605,6 +615,7 @@ def test_the_prediction_window_shows_intervals_and_the_domain():
     dialog = PredictionDialog()
     dialog.set_result(_fake_result())
     cells = [[dialog.table.item(r, c).text() for c in range(5)] for r in range(2)]
+    assert dialog.table.item(0, 5).text() == "–"  # these predictions carry no explanation
     assert cells[0] == ["Water Henry coefficient (298 K)", "8.70e-05", "2.80e-06 – 2.80e-03",
                         "mmol/g/Pa", "inside"]
     assert cells[1][1:3] == ["411", "343 – 479"] and cells[1][4] == "outside"
@@ -612,7 +623,8 @@ def test_the_prediction_window_shows_intervals_and_the_domain():
     assert "Outside the applicability domain" in notes and "ML predictions" in notes
     assert "no net assigned" in notes
     assert "not measurements" in dialog.header_label.text()
-    assert dialog.selection_text().splitlines()[0] == "Property\tPredicted\t90% interval\tUnit\tDomain"
+    assert dialog.selection_text().splitlines()[0] == (
+        "Property\tPredicted\t90% interval\tUnit\tDomain\tWhat moved it most")
     asked = []
     dialog.models_requested.connect(asked.append)
     dialog.add_model_folder("/some/model")

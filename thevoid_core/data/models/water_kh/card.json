@@ -1,5 +1,5 @@
 {
- "caveat": "Trained on CoRE MOF 2024's Widom-insertion values (UFF4MOF/TIP4P); that the first Widom value is water's is inferred from the data.",
+ "caveat": "Trained on CoRE MOF 2024's Widom-insertion values (UFF4MOF/TIP4P): simulations, not measurements.",
  "training_data": {
   "database": "CoRE MOF 2024 (computation-ready subset)",
   "citation": "G. Zhao, L. Brabson, S. Chheda, J. Huang, H. Kim, K. Liu et al., CoRE MOF DB: a curated experimental metal-organic framework database with machine-learned properties for integrated material-process screening, Matter 8, 102140 (2025)",
@@ -9,7 +9,9 @@
   "linker_table": "coremof2024_linkers.json.gz"
  },
  "convention": "descriptors computed as CoRE MOF 2024: Zeo++'s CCDC radii, 1.655 \u00c5 probe (the Void: radii='ccdc')",
- "trained": "2026-09-30T19:48:39+13:00",
+ "kind": "regression",
+ "interval": "normalised",
+ "trained": "2026-11-16T15:34:54+13:00",
  "rows": {
   "train": 12062,
   "calibration": 1712,
@@ -20,72 +22,88 @@
   "ensemble_size": 5,
   "subsample": 0.8,
   "hyperparameters": {
-   "max_iter": 200,
+   "l2_regularization": 10.0,
    "learning_rate": 0.1,
-   "max_leaf_nodes": 31,
-   "min_samples_leaf": 20,
-   "l2_regularization": 0.0
+   "max_features": 0.75,
+   "max_iter": 400,
+   "max_leaf_nodes": 63,
+   "min_samples_leaf": 20
   },
+  "validation": "split",
   "split": "70/10/20 by group",
   "seed": 0,
+  "tuned": true,
+  "settings_compared": 25,
   "interval": "90% split conformal, normalised by the ensemble spread",
-  "domain": "mean distance to 5 nearest training rows (standardised) above their 95th percentile"
+  "probability": null,
+  "domain": "mean distance to 5 nearest training rows (standardised) above their 95th percentile",
+  "explanation": "exact Shapley values of descriptor groups against 32 training rows",
+  "default_settings_loss": 1.141741733796614,
+  "best_settings_loss": 1.0958448074721219,
+  "tuning_loss": "mean absolute error",
+  "tuning_comparison": {
+   "metric": "MAE",
+   "default_settings": 1.061826297541529,
+   "tuned_settings": 0.983300606851803,
+   "kept": "tuned",
+   "note": "held-out rows; with validation 'cv' the tuned number is nested (settings chosen without the held-out fold)"
+  }
  },
  "test_metrics": {
   "n": 3426,
-  "mae": 1.085336986227343,
-  "rmse": 1.6838530390344617,
-  "r2": 0.7272746343354268,
-  "spearman": 0.7324991483721656,
-  "interval_coverage": 0.9124343257443083,
+  "mae": 0.983300606851803,
+  "rmse": 1.5891189987674477,
+  "r2": 0.7570986086936407,
+  "spearman": 0.772607647685688,
+  "interval_coverage": 0.9028021015761821,
   "baseline_mae": 2.168247887329195,
-  "inside_domain_fraction": 0.9319906596614127,
-  "mae_inside_domain": 1.036018789674426,
-  "mae_outside_domain": 1.7611867784739705
+  "inside_domain_fraction": 0.9407472270869819,
+  "mae_inside_domain": 0.9488517153155631,
+  "mae_outside_domain": 1.5302403971045189
  },
  "features_without_values": [],
  "metrics_scale": "log10 of the target",
  "most_important_features": [
   [
    "has_oms",
-   0.697421
+   0.723866
   ],
   [
    "has_lanthanide",
-   0.556253
-  ],
-  [
-   "metal_group_max",
-   0.23143
-  ],
-  [
-   "lcd_A",
-   0.134578
+   0.419028
   ],
   [
    "density_g_cm3",
-   0.125998
+   0.181405
   ],
   [
-   "linker_O_fraction",
-   0.121449
+   "metal_group_max",
+   0.181072
   ],
   [
-   "linker_N_fraction",
-   0.09153
+   "lcd_A",
+   0.168768
+  ],
+  [
+   "metal_Z_max",
+   0.145802
   ],
   [
    "mean_atomic_mass",
-   0.091187
+   0.145324
+  ],
+  [
+   "asa_m2_g",
+   0.125146
   ]
  ],
- "training_seconds": 11.5,
+ "training_seconds": 106.4,
  "name": "water_kh",
  "label": "Water Henry coefficient (298 K)",
  "unit": "mmol/g/Pa",
  "target": "water_kh_mmol_g_pa",
  "transform": "log10",
- "descriptor_set": "coremof-v1",
+ "descriptor_set": "coremof-v2",
  "features": [
   "lcd_A",
   "pld_A",
@@ -129,7 +147,23 @@
   "net_sod",
   "net_bcu",
   "net_other",
-  "net_unstable"
+  "net_unstable",
+  "linker_rings_mean",
+  "linker_five_rings_mean",
+  "linker_carboxylates_mean",
+  "linker_ring_N_mean",
+  "linker_ring_NN_bonds_mean",
+  "linker_terminal_N_mean",
+  "linker_terminal_O_mean",
+  "linker_halogens_mean",
+  "linker_oxo_S_P_mean",
+  "linker_donor_groups_mean",
+  "linker_diameter_mean",
+  "linker_rings_max",
+  "linker_carboxylates_max",
+  "linker_donor_groups_max",
+  "linker_diameter_max",
+  "linker_ring_atom_fraction"
  ],
  "nets": [
   "pcu",
@@ -148,8 +182,8 @@
   "sod",
   "bcu"
  ],
- "k": 4.953164271674336,
- "s0": 0.219476446081459,
- "domain_threshold": 4.292158042296878,
+ "k": 3.8784107944960557,
+ "s0": 0.24852374464585672,
+ "domain_threshold": 5.82757157187006,
  "sklearn_version": "1.9.1"
 }

@@ -2,13 +2,15 @@
 models (services/ml) say about the loaded structure, where a person
 reads it.
 
-Every row has its 90% interval beside the value and says whether the
-structure is inside the model's applicability domain, because a number
-without either reads as more certain than it is. What each model was
-trained on (its caveat: CoRE MOF 2024's stabilities are themselves ML
-predictions) is on the row's tooltip and in the notes, and the title
-says these are models, not measurements. "Add Model Folder..." adds a
-model the-void-train wrote.
+Every row has its 90% interval beside the value (a yes/no model gives
+its answer with a probability instead) and says whether the structure
+is inside the model's applicability domain, because a number without
+either reads as more certain than it is. Since version 1.2.0 a row
+also says what moved the prediction most (pore geometry, metal, linker
+chemistry, ...), and selecting it lists every contribution. What each
+model was trained on is on the row's tooltip and in the notes, and the
+title says these are models, not measurements. "Add Model Folder..."
+adds a model the-void-train wrote.
 """
 
 from __future__ import annotations
@@ -28,7 +30,7 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
 )
 
-COLUMNS = ["Property", "Predicted", "90% interval", "Unit", "Domain"]
+COLUMNS = ["Property", "Predicted", "90% interval", "Unit", "Domain", "What moved it most"]
 
 
 def format_value(value, unit="") -> str:
@@ -47,15 +49,16 @@ class PredictionDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Predicted Properties")
         self.setModal(False)
-        self.resize(760, 420)
+        self.resize(980, 520)
         self.result = None
         self.extra_models: list[str] = []
 
         layout = QVBoxLayout(self)
         self.header_label = QLabel(
             "<b>Model estimates, not measurements.</b> Each value comes with the interval "
-            "that held 90% of held-out structures, and a flag for structures unlike the "
-            "training set."
+            "that held 90% of held-out structures (a yes/no model: with its probability), "
+            "a flag for structures unlike the training set, and what moved it most. "
+            "Select a row for the full explanation."
         )
         self.header_label.setWordWrap(True)
         self.header_label.setTextFormat(Qt.TextFormat.RichText)
@@ -66,6 +69,17 @@ class PredictionDialog(QDialog):
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
         self.table.verticalHeader().setVisible(False)
         layout.addWidget(self.table, 1)
+
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.itemSelectionChanged.connect(self._show_explanation)
+
+        self.explanation_label = QLabel()
+        self.explanation_label.setWordWrap(True)
+        self.explanation_label.setTextFormat(Qt.TextFormat.RichText)
+        self.explanation_label.setTextInteractionFlags(
+            Qt.TextInteractionFlag.TextSelectableByMouse)
+        self.explanation_label.setVisible(False)
+        layout.addWidget(self.explanation_label)
 
         self.notes_label = QLabel()
         self.notes_label.setWordWrap(True)
@@ -99,14 +113,29 @@ class PredictionDialog(QDialog):
         self.result = result
         predictions = result["predictions"]
         self.table.setRowCount(len(predictions))
+        from thevoid_core.services.report import (
+            describe_prediction,
+            explanation_lines,
+            interval_text,
+        )
+
         for r, p in enumerate(predictions):
-            values = [p.label, format_value(p.value, p.unit),
-                      f"{format_value(p.low, p.unit)} – {format_value(p.high, p.unit)}",
-                      p.unit or "–", "inside" if p.in_domain else "outside"]
+            q = p.as_dict()
+            classifier = p.kind == "classifier"
+            values = [p.label,
+                      describe_prediction(q) if classifier else format_value(p.value, p.unit),
+                      interval_text(q).replace(" to ", " – "),
+                      p.unit or "–", "inside" if p.in_domain else "outside",
+                      "; ".join(explanation_lines(q, top=2)) or "–"]
             for c, text in enumerate(values):
                 item = QTableWidgetItem(text)
                 if c == 0:
                     item.setToolTip(f"{p.model}: {p.note}" if p.note else p.model)
+                if c == 1 and classifier:
+                    item.setToolTip(f"probability of \"{(p.outcome or 'yes')}\" as the model "
+                                    "gives it, recalibrated on held-out structures")
+                if c == 5:
+                    item.setToolTip("\n".join(explanation_lines(q)))
                 if c == 4:
                     item.setToolTip(f"mean distance to the 5 nearest training structures: "
                                     f"{p.domain_distance:.2f} (standardised descriptors)")
@@ -126,6 +155,27 @@ class PredictionDialog(QDialog):
             notes.append(f"{key}: {message} (entered the model as missing)")
         self.notes_label.setText("\n".join(f"• {n}" for n in notes))
         self.add_button.setEnabled(True)
+        self._show_explanation()
+
+    def explanation_html(self, row: int) -> str:
+        """Every contribution to one prediction, for the label under the
+        table; "" when the model gives none."""
+        from thevoid_core.services.report import explanation_baseline, explanation_lines
+
+        if self.result is None or not 0 <= row < len(self.result["predictions"]):
+            return ""
+        q = self.result["predictions"][row].as_dict()
+        lines = explanation_lines(q)
+        if not lines:
+            return ""
+        return (f"<b>{q['label']}</b>: what moved this prediction, "
+                f"{explanation_baseline(q)}:<br>" + " &nbsp;•&nbsp; ".join(lines))
+
+    def _show_explanation(self) -> None:
+        rows = sorted({index.row() for index in self.table.selectedIndexes()})
+        text = self.explanation_html(rows[0]) if rows else ""
+        self.explanation_label.setText(text)
+        self.explanation_label.setVisible(bool(text))
 
     def selection_text(self) -> str:
         lines = ["\t".join(COLUMNS)]

@@ -171,36 +171,52 @@ the network, so they are not run here.
 
 ## Property models
 
-Four models ship with the Void, trained on CoRE MOF 2024: the water
-Henry coefficient, and the thermal, solvent-removal and water
-stabilities. They need scikit-learn (`pip install -e ".[ml]"`).
+Five models ship with the Void: the thermal decomposition temperature,
+stability on solvent removal and in water (trained on measurements
+from the literature), and the water Henry coefficient and water uptake
+at 1 kPa (trained on CoRE MOF 2024's simulations). They need
+scikit-learn (`pip install -e ".[ml]"`).
 
 ```python
 print(sorted(thevoid.models()))   # the bundled models; each value is its card
 predictions = cr.predict(samples_per_atom=300)
-w = predictions["water_stability"]
-print(f"{w.value:.2f} ({w.low:.2f}-{w.high:.2f}), in domain: {w.in_domain}")   # about 0.54 (0.24-0.84)
-print(w.caveat)                   # CoRE's stabilities are themselves ML predictions
+t = predictions["thermal_stability"]
+print(f"{t.value:.0f} {t.unit} ({t.low:.0f}-{t.high:.0f}), in domain: {t.in_domain}")   # about 409 °C (304-514)
+print(t.explain(top=3))           # Metal: +36 °C / Linker elements and functional groups: +26 °C / ...
+assert abs(sum(v for _, v in t.contributions) - (t.value - t.baseline)) < 1e-6
+
+s = predictions["solvent_stability"]          # a yes/no model
+print(s.outcome, f"{s.probability:.2f}")      # "collapses" 0.34: the probability of "stable"
+assert s.kind == "classifier" and s.low != s.low   # no interval: the probability is the answer
+print(s.caveat)                   # what the training values are
 print(predictions.notes)          # what could not be computed (nothing, here)
 ```
 
-Every prediction has a 90% interval (split-conformal: about 90% of
-held-out CoRE structures fell inside theirs) and `in_domain`, which is
-False for a structure unlike anything the model was trained on. The
-descriptors are computed as CoRE MOF 2024 computes its own (CCDC radii,
-1.655 Å probe), and those pore and surface results are cached on the
-Framework like any other.
+A regression model's prediction has a 90% interval (about 90% of
+held-out structures fell inside theirs). A yes/no model gives
+`outcome` and `probability`, calibrated on held-out structures. Both
+have `in_domain`, which is False for a structure unlike anything the
+model was trained on, and `contributions`: how far each group of
+descriptors moves this prediction from `baseline`, the model's average
+over a sample of its training structures. They add up to the
+prediction minus the baseline, in the model's own scale (log10 for the
+two water models, probability for the yes/no models); `explain()`
+writes them out. The descriptors are computed as CoRE MOF 2024
+computes its own (CCDC radii, 1.655 Å probe), and those pore and
+surface results are cached on the Framework like any other.
 
 These are estimates, not measurements. Read `thevoid.models()[name]`
 for what each was trained on and how well it did on held-out
-structures (`test_metrics`). The README has the limits.
+structures (`test_metrics`; for the measured-label models also
+`comparison`, against the published models). The README has the
+limits.
 
 To train your own on a batch, for example on MOFX-DB uptakes:
 
 ```text
 rows, info = thevoid.mofxdb_labels("hmof", "CO2", 0.1, out="labels.csv")
 table = thevoid.analyze_batch(glob.glob("hmof/*.cif"), out="results", reference_csv="labels.csv")
-model = thevoid.train("results", info["column"], unit="mol/kg")
+model = thevoid.train("results", info["column"], unit="mol/kg", tune=24)   # tune: optional
 model.save("co2_model")           # then fw.predict(["co2_model"]), or --predict co2_model
 ```
 

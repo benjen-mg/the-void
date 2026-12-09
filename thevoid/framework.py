@@ -360,7 +360,7 @@ class Framework:
             [models] if isinstance(models, (str, Path, Model)) else models)]
             if models is not None else None)
         cached = {}
-        if any(m.descriptor_set == "coremof-v1" for m in chosen):
+        if any(m.descriptor_set in ("coremof-v1", "coremof-v2") for m in chosen):
             cached["pores"] = self.pores(1.655, radii="ccdc").raw
             cached["surface"] = self.surface_area(1.655, samples_per_atom=samples_per_atom,
                                                   radii="ccdc").raw

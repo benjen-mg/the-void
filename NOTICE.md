@@ -18,14 +18,18 @@ https://creativecommons.org/licenses/by/4.0/
   property file (some columns kept, the rest dropped;
   `tools/build_coremof_index.py` lists which).
 - `thevoid_core/data/coremof2024_linkers.json.gz`: each entry's linkers as
-  heavy-atom counts, worked out from the database's MOFid strings
-  (`tools/build_coremof_linkers.py`).
+  heavy-atom counts and graph counts (rings, carboxylates, ...), worked out
+  from the database's MOFid strings (`tools/build_coremof_linkers.py`).
+- `thevoid_core/data/coremof2024_water_uptake.json.gz`: each entry's water
+  uptake at 298 K and 1 kPa, converted to mmol/g from the database's
+  Gibbs-ensemble isotherms (`tools/build_ml_labels.py`).
 - `thevoid_core/data/oms_calibration.json`: open-metal-site thresholds
   chosen to agree with the database's open-metal-site labels
   (`tools/calibrate_oms.py`).
 - `thevoid_core/data/models/*`: property models trained on the database's
-  values (`tools/train_bundled_models.py`); each `card.json` records its
-  source and licence.
+  descriptors, and on its simulated water values or on the measured
+  stabilities below (`tools/train_bundled_models.py`); each `card.json`
+  records its sources and licences.
 - `tests/fixtures/coremof`, `identity`, `oms`, `rods` and `open`: structure
   files from the database's supporting-information subset. Each folder's
   README.txt names the files and their DOIs, and says what, if anything,
@@ -49,6 +53,21 @@ Microporous Mesoporous Mater. 149, 134 (2012).
 
 - `tests/fixtures/zeopp_default_radii.json`: Zeo++'s default radius table,
   read back from Zeo++ to check the Void's copy of it.
+
+## MOFSimplify stability data (MIT)
+
+Kulik group, https://github.com/hjkgrp/MOFSimplify, MIT licence,
+Copyright (c) 2023 Kulik Group. A. Nandy, C. Duan, H. J. Kulik, J. Am.
+Chem. Soc. 143, 17535 (2021); A. Nandy, G. Terrones, N. Arunachalam,
+C. Duan, D. W. Kastner, H. J. Kulik, Sci. Data 9, 74 (2022); and, for
+the water stabilities (the WS24 data set), G. G. Terrones et al.,
+J. Am. Chem. Soc. (2024).
+
+- `thevoid_core/data/measured_stability.json.gz`: measured decomposition
+  temperatures, solvent-removal outcomes and water stabilities, for the
+  CoRE MOF 2024 entries with the same CSD refcode; nothing else of the
+  data set is copied (`tools/build_ml_labels.py` says what is kept). The
+  thermal, solvent and water stability models are trained on it.
 
 ## ShelXFile
 

@@ -29,9 +29,12 @@ def build_parser():
     parser.add_argument("--version", action="version", version=f"the Void {__version__}")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list", help="the bundled models and their test metrics")
-    bundled = commands.add_parser("bundled", help="retrain the bundled CoRE MOF 2024 models")
+    bundled = commands.add_parser("bundled", help="retrain the bundled models from the bundled data")
     bundled.add_argument("--out", required=True, help="folder to write the model folders into")
     bundled.add_argument("--seed", type=int, default=0)
+    bundled.add_argument("--tune", action="store_true",
+                         help="search the tree settings again (slow); otherwise the bundled "
+                              "models' settings are refitted")
     labels = commands.add_parser("mofxdb-labels",
                                  help="uptakes from a the-void-fetch mofxdb folder, as a CSV")
     labels.add_argument("folder")
@@ -48,6 +51,14 @@ def build_parser():
                           "the method most entries with the target share)")
     fit.add_argument("--target", required=True, help="a summary column, e.g. ref_uptake_CO2_0.1_298K")
     fit.add_argument("--log", action="store_true", help="model log10 of the target")
+    fit.add_argument("--classify", action="store_true",
+                     help="a yes/no model: the target column holds 0 and 1")
+    fit.add_argument("--tune", type=int, default=0, metavar="N",
+                     help="compare N random tree settings with the default, by "
+                          "cross-validation inside the training structures")
+    fit.add_argument("--cross-validate", action="store_true",
+                     help="hold every structure out once (five folds) instead of one "
+                          "70/10/20 split: for batches under about 2,000 structures")
     fit.add_argument("--name", default=None)
     fit.add_argument("--label", default=None)
     fit.add_argument("--unit", default="")
@@ -60,6 +71,11 @@ def _metrics_line(card, transform=None) -> str:
     """card: a saved card.json, or a trained Model's card with its
     transform passed (a card gets "transform" only when saved)."""
     m = card.get("test_metrics", {})
+    if card.get("kind") == "classifier":
+        return (f"held-out n={m.get('n')}: ROC AUC {m.get('roc_auc') or float('nan'):.3f}, "
+                f"accuracy {m.get('accuracy'):.3f} (always the commoner answer "
+                f"{m.get('baseline_accuracy'):.3f}), balanced accuracy "
+                f"{m.get('balanced_accuracy') or float('nan'):.3f}, Brier {m.get('brier'):.3f}")
     card = {**card, "transform": transform or card.get("transform")}
     scale = " (log10)" if card.get("transform") == "log10" else ""
     return (f"test n={m.get('n')}: MAE {m.get('mae'):.3g}{scale} (always-the-mean "
@@ -95,7 +111,7 @@ def main(argv=None) -> int:
 
         entries, rows = bundled.training_rows()
         for name in bundled.bundled_names():
-            model = bundled.train_bundled(name, entries, rows, seed=args.seed)
+            model = bundled.train_bundled(name, entries, rows, seed=args.seed, tune=args.tune)
             model.save(Path(args.out) / name)
             print(f"{name}: {_metrics_line(model.card, model.transform)}")
         return 0
@@ -117,7 +133,8 @@ def main(argv=None) -> int:
     try:
         model = train_from_batch(args.results, args.target, log=args.log, name=args.name,
                                  label=args.label, unit=args.unit, seed=args.seed,
-                                 method_key=args.method_key)
+                                 method_key=args.method_key, tune=args.tune,
+                                 classify=args.classify, cross_validate=args.cross_validate)
     except ValueError as exc:
         print(f"cannot train: {exc}", file=sys.stderr)
         return 1

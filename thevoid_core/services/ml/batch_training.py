@@ -91,10 +91,17 @@ def batch_nets(rows, keep: int = 15) -> list:
 
 def train_from_batch(results, target: str, *, log: bool = False, name: str | None = None,
                      label: str | None = None, unit: str = "", seed: int = 0, progress=None,
-                     method_key: str | None = None):
+                     method_key: str | None = None, tune: int = 0, classify: bool = False,
+                     cross_validate: bool = False):
     """A void-v1 Model predicting `target` (a column of the batch
     summary, e.g. ref_uptake_CO2_0.1_298K) from a the-void-analyze
     results folder, or (round 67) from a shared index.
+
+    Version 1.2.0: tune compares that many random tree settings with
+    the default; classify trains a yes/no model on a 0/1 column;
+    cross_validate holds every structure out once (five folds) instead
+    of one 70/10/20 split, the better choice below about 2,000
+    structures.
 
     From an index, the model trains on its build: only current entries
     (not superseded by a newer analysis of the same file and options),
@@ -165,7 +172,11 @@ def train_from_batch(results, target: str, *, log: bool = False, name: str | Non
     groups = [r.get("structure_id") or Path(r.get("file") or str(i)).stem
               for i, r in enumerate(rows)]
     rows_d = [D.void_row(r, nets) for r in rows]
+    if classify and log:
+        raise ValueError("A yes/no model has no log scale: use classify or log, not both")
     return train(rows_d, values, groups,
                  name=name or target, label=label or target, unit=unit, target=target,
                  descriptor_set="void-v1", features=list(D.void_feature_names(nets)), nets=nets,
-                 transform="log10" if log else "none", seed=seed, card=card, progress=progress)
+                 transform="log10" if log else "none", seed=seed, card=card, progress=progress,
+                 kind="classifier" if classify else "regression",
+                 validation="cv" if cross_validate else "split", tune_settings=int(tune or 0))
